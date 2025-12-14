@@ -197,37 +197,59 @@ time.sleep(3)
 print("✓ Page loaded: https://shop.amul.com/en/")
 print()
 
-print("[STEP 3/4] Setting delivery pincode...")
-pincode_input = wait.until(EC.element_to_be_clickable((By.ID, "search")))
-driver.execute_script("arguments[0].scrollIntoView(true);", pincode_input)
-time.sleep(0.5)
-
-pincode_input.click()
-time.sleep(0.5)
-
-try:
-    pincode_input.clear()
-except:
-
-    driver.execute_script("arguments[0].value = '';", pincode_input)
-
-pincode_input.send_keys(pincode)
-time.sleep(2) 
-
-try:
-    pincode_input.send_keys(Keys.ENTER)
-    time.sleep(1)
-except:
+def set_pincode(driver, wait, pincode, silent=False):
+    """
+    Set the delivery pincode on the current page.
+    Handles pincode input field that may appear on any page.
+    
+    Args:
+        driver: Selenium WebDriver instance
+        wait: WebDriverWait instance
+        pincode: Pincode string to set
+        silent: If True, don't print messages (for repeated calls)
+    
+    Returns:
+        bool: True if pincode was set successfully, False otherwise
+    """
     try:
-        dropdown_item = wait.until(
-            EC.element_to_be_clickable((By.XPATH, f"//li[contains(text(), '{pincode}')]"))
-        )
-        dropdown_item.click()
+        # Try to find pincode input field by ID
+        pincode_input = wait.until(EC.element_to_be_clickable((By.ID, "search")))
+        driver.execute_script("arguments[0].scrollIntoView(true);", pincode_input)
+        time.sleep(0.5)
+        
+        pincode_input.click()
+        time.sleep(0.5)
+        
+        try:
+            pincode_input.clear()
+        except:
+            driver.execute_script("arguments[0].value = '';", pincode_input)
+        
+        pincode_input.send_keys(pincode)
+        time.sleep(2)
+        
+        try:
+            pincode_input.send_keys(Keys.ENTER)
+            time.sleep(1)
+        except:
+            try:
+                dropdown_item = wait.until(
+                    EC.element_to_be_clickable((By.XPATH, f"//li[contains(text(), '{pincode}')]"))
+                )
+                dropdown_item.click()
+            except:
+                pass
+        
+        time.sleep(2)
+        if not silent:
+            print(f"✓ Pincode {pincode} selected successfully")
+        return True
     except:
-        pass
+        # Pincode input field not found - might not be needed on this page
+        return False
 
-time.sleep(2)
-print(f"✓ Pincode {pincode} selected successfully")
+print("[STEP 3/4] Setting delivery pincode...")
+set_pincode(driver, wait, pincode)
 print()
 print("[STEP 4/4] Checking product stock...")
 print("-" * 80)
@@ -245,6 +267,25 @@ for idx, product in enumerate(products, 1):
     
     driver.get(product_url)
     time.sleep(2)
+    
+    # Check if pincode input is prompted again on product page
+    try:
+        pincode_input_check = driver.find_elements(By.ID, "search")
+        if pincode_input_check:
+            # Wait a bit to see if it becomes visible/clickable
+            time.sleep(1)
+            try:
+                pincode_input_check = wait.until(EC.presence_of_element_located((By.ID, "search")))
+                if pincode_input_check.is_displayed():
+                    print(f"   ⚠️  Pincode prompt detected, setting pincode...")
+                    set_pincode(driver, wait, pincode, silent=True)
+                    print(f"   ✓ Pincode set successfully")
+                    time.sleep(2)  # Wait for page to update after pincode
+            except:
+                pass
+    except:
+        pass
+    
     status = "UNKNOWN STATUS"
     status_symbol = "⚠️"
     
@@ -307,6 +348,33 @@ print(f"Total Products Checked: {len(products)}")
 print(f"✅ In Stock: {in_stock_count}")
 print(f"❌ Out of Stock: {out_of_stock_count}")
 print(f"⚠️  Unknown Status: {len(products) - in_stock_count - out_of_stock_count}")
+print("-" * 80)
+print()
+
+# Group products by status
+in_stock_products = [r['name'] for r in results if r['status'] == "IN STOCK"]
+out_of_stock_products = [r['name'] for r in results if r['status'] == "OUT OF STOCK"]
+unknown_status_products = [r['name'] for r in results if r['status'] == "UNKNOWN STATUS"]
+
+# Display detailed lists
+if in_stock_products:
+    print("✅ PRODUCTS IN STOCK:")
+    for idx, product_name in enumerate(in_stock_products, 1):
+        print(f"   {idx}. {product_name}")
+    print()
+
+if out_of_stock_products:
+    print("❌ PRODUCTS OUT OF STOCK:")
+    for idx, product_name in enumerate(out_of_stock_products, 1):
+        print(f"   {idx}. {product_name}")
+    print()
+
+if unknown_status_products:
+    print("⚠️  PRODUCTS WITH UNKNOWN STATUS:")
+    for idx, product_name in enumerate(unknown_status_products, 1):
+        print(f"   {idx}. {product_name}")
+    print()
+
 print("=" * 80)
 
 driver.quit()
